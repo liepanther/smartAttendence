@@ -21,9 +21,17 @@ Our proposed **Proxy-Proof Smart Attendance System** implements a **Multilayered
 
 ### 2. Mathematical Modeling & 75% Regulation Formulas
 
-#### A. Overall Attendance Percentage
+#### A. Overall Attendance Percentage & Leave Exemption Formula
+Standard Attendance:
 $$P = \frac{A}{N} \times 100\%$$
 *(where $A = \text{classes attended}$, $N = \text{total lectures conducted}$)*
+
+**Approved Leave / Sanctioned On-Duty (OD) Exemption:**
+In academic institutions, sanctioned medical leaves and approved OD (e.g. Smart India Hackathon, university sports representation) must **not** penalize the student.
+Let $L$ be the count of approved excused leaves:
+$$N_{\text{effective}} = \max(0, N - L)$$
+$$P_{\text{exempted}} = \begin{cases} \frac{A}{N_{\text{effective}}} \times 100\% & \text{if } N_{\text{effective}} > 0 \\ 100\% & \text{if } N_{\text{effective}} = 0 \end{cases}$$
+*When a lecture is conducted while a student is on approved leave, both $N$ and $L$ increment by 1, leaving $N_{\text{effective}}$ and $P_{\text{exempted}}$ unchanged.*
 
 #### B. Consecutive Lectures Needed to Reach 75% (Shortage Resolution)
 Let $x$ be the number of consecutive future lectures the student must attend:

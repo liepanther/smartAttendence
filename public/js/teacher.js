@@ -117,6 +117,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Live Attendance Ledger & Counter
   const livePresentCount = document.getElementById('live-present-count');
+  const liveLeaveCount = document.getElementById('live-leave-count');
   const liveTotalEnrolled = document.getElementById('live-total-enrolled');
   const livePresentPercent = document.getElementById('live-present-percent');
   const liveRosterTbody = document.getElementById('live-roster-tbody');
@@ -334,7 +335,10 @@ document.addEventListener('DOMContentLoaded', () => {
           <td class="roll-code">${s.rollNo}</td>
           <td><strong>${s.name}</strong></td>
           <td style="color: var(--text-muted); font-size: 12px;">${s.email}</td>
-          <td>${s.attendedClasses} / ${s.totalClasses}</td>
+          <td>
+            ${s.attendedClasses} / ${s.effectiveClasses !== undefined ? s.effectiveClasses : s.totalClasses}
+            ${s.approvedLeaveClasses > 0 ? `<div style="font-size: 10px; color: var(--accent-warn-text);">(${s.approvedLeaveClasses} leave${s.approvedLeaveClasses > 1 ? 's' : ''} exempted)</div>` : ''}
+          </td>
           <td>
             <div class="mini-progress-wrapper">
               <div class="mini-track">
@@ -401,7 +405,10 @@ document.addEventListener('DOMContentLoaded', () => {
           <td><strong>${s.name}</strong></td>
           <td style="color: var(--text-muted); font-size: 12px;">${s.email}</td>
           <td>${s.section || 'A'}</td>
-          <td>${s.attendedClasses} / ${s.totalClasses}</td>
+          <td>
+            ${s.attendedClasses} / ${s.effectiveClasses !== undefined ? s.effectiveClasses : s.totalClasses}
+            ${s.approvedLeaveClasses > 0 ? `<div style="font-size: 10px; color: var(--accent-warn-text); font-weight: 500;">(${s.approvedLeaveClasses} leave${s.approvedLeaveClasses > 1 ? 's' : ''} exempted)</div>` : ''}
+          </td>
           <td>
             <div class="mini-progress-wrapper">
               <div class="mini-track">
@@ -905,21 +912,36 @@ document.addEventListener('DOMContentLoaded', () => {
   // ==========================================
   function renderLiveRoster(roster) {
     const presentStudents = roster.filter(s => s.isPresent);
+    const onLeaveStudents = roster.filter(s => s.isOnLeave);
     const presentCount = presentStudents.length;
+    const leaveCount = onLeaveStudents.length;
     const totalCount = roster.length;
     const pct = totalCount > 0 ? ((presentCount / totalCount) * 100).toFixed(1) : 0;
 
-    livePresentCount.textContent = presentCount;
-    liveTotalEnrolled.textContent = totalCount;
-    livePresentPercent.textContent = `${pct}% Present`;
+    if (livePresentCount) livePresentCount.textContent = presentCount;
+    if (liveLeaveCount) liveLeaveCount.textContent = leaveCount;
+    if (liveTotalEnrolled) liveTotalEnrolled.textContent = totalCount;
+    if (livePresentPercent) livePresentPercent.textContent = `${pct}% In-Room`;
 
     liveRosterTbody.innerHTML = roster.map(s => {
-      const statusBadge = s.isPresent 
-        ? `<span class="badge verified">Present</span>`
-        : `<span class="badge" style="background: var(--bg-muted); border: 1px solid var(--border); color: var(--text-muted);">Absent</span>`;
+      let statusBadge = '';
+      let time = '--:--:--';
+      let ip = '--';
 
-      const time = s.isPresent && s.record ? s.record.time : '--:--:--';
-      const ip = s.isPresent && s.record ? s.record.clientIp : '--';
+      if (s.isPresent) {
+        statusBadge = `<span class="badge verified">Present</span>`;
+        time = s.record ? s.record.time : '--:--:--';
+        ip = s.record ? s.record.clientIp : 'VERIFIED';
+      } else if (s.isOnLeave) {
+        const leaveType = s.leaveInfo ? s.leaveInfo.type : 'Excused';
+        statusBadge = `<span class="badge warn" title="${s.leaveInfo ? s.leaveInfo.reason : 'Approved Exemption'}">On Leave: ${leaveType}</span>`;
+        time = 'EXCUSED';
+        ip = '<span style="color: var(--accent-warn-text); font-size: 11px;">Exempted (Approved)</span>';
+      } else {
+        statusBadge = `<span class="badge" style="background: var(--bg-muted); border: 1px solid var(--border); color: var(--text-muted);">Absent</span>`;
+        time = '--:--:--';
+        ip = '--';
+      }
 
       return `
         <tr>

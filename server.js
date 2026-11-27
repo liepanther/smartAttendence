@@ -150,7 +150,15 @@ function computeDetailedAnalytics() {
   let tierCritical = 0;    // < 65%
 
   const listWithPct = studentsDatabase.map(s => {
-    const pct = s.totalClasses > 0 ? ((s.attendedClasses / s.totalClasses) * 100) : 0;
+    const approvedLeaves = s.approvedLeaveClasses || 0;
+    // CRITICAL EXEMPTION RULE: Approved leaves are deducted from total classes
+    // so an approved leave does NOT penalize or lower the student's attendance percentage!
+    const effectiveClasses = Math.max(0, s.totalClasses - approvedLeaves);
+    let pct = 0;
+    if (s.totalClasses > 0) {
+      pct = effectiveClasses > 0 ? ((s.attendedClasses / effectiveClasses) * 100) : 100.0;
+    }
+    pct = Math.min(100.0, pct);
     sumPct += pct;
     const isDetention = pct < 75.0;
     if (isDetention) detentionCount++;
@@ -162,12 +170,12 @@ function computeDetailedAnalytics() {
 
     let classesNeededFor75 = 0;
     if (pct < 75.0) {
-      classesNeededFor75 = Math.ceil(Math.max(0, (0.75 * s.totalClasses - s.attendedClasses) / 0.25));
+      classesNeededFor75 = Math.ceil(Math.max(0, (0.75 * effectiveClasses - s.attendedClasses) / 0.25));
     }
 
     let safeBunksAvailable = 0;
-    if (pct >= 75.0) {
-      safeBunksAvailable = Math.floor(Math.max(0, (s.attendedClasses - 0.75 * s.totalClasses) / 0.75));
+    if (pct >= 75.0 && effectiveClasses > 0) {
+      safeBunksAvailable = Math.floor(Math.max(0, (s.attendedClasses - 0.75 * effectiveClasses) / 0.75));
     }
 
     return {
@@ -179,6 +187,8 @@ function computeDetailedAnalytics() {
       section: s.section,
       attendedClasses: s.attendedClasses,
       totalClasses: s.totalClasses,
+      approvedLeaveClasses: approvedLeaves,
+      effectiveClasses: effectiveClasses,
       percentage: Number(pct.toFixed(1)),
       isDetentionRisk: isDetention,
       status: pct < 65 ? 'CRITICAL' : pct < 75 ? 'AT_RISK' : pct >= 85 ? 'DISTINCTION' : 'SAFE',
@@ -291,7 +301,12 @@ app.post('/api/auth/student/login', (req, res) => {
   const sessionToken = 'stu_session_' + crypto.randomBytes(16).toString('hex');
   activeStudentSessions.set(sessionToken, student);
 
-  const pct = student.totalClasses > 0 ? Number(((student.attendedClasses / student.totalClasses) * 100).toFixed(1)) : 0;
+  const leaves = student.approvedLeaveClasses || 0;
+  const effectiveClasses = Math.max(0, student.totalClasses - leaves);
+  const pct = student.totalClasses > 0 ? (effectiveClasses > 0 ? Number(((student.attendedClasses / effectiveClasses) * 100).toFixed(1)) : 100.0) : 0;
+
+  const todayStr = new Date().toISOString().split('T')[0];
+  const todayApprovedLeave = leaveRequests.find(r => r.rollNo === student.rollNo && r.status === 'APPROVED' && r.date === todayStr);
 
   return res.json({
     success: true,
@@ -306,8 +321,12 @@ app.post('/api/auth/student/login', (req, res) => {
       section: student.section,
       attendedClasses: student.attendedClasses,
       totalClasses: student.totalClasses,
+      approvedLeaveClasses: leaves,
+      effectiveClasses: effectiveClasses,
       percentage: pct,
       isDetentionRisk: pct < 75.0,
+      onLeaveToday: !!todayApprovedLeave,
+      todayLeaveDetails: todayApprovedLeave ? { type: todayApprovedLeave.type, reason: todayApprovedLeave.reason } : null,
       recentHistory: student.attendanceHistory.slice(-5)
     }
   });
@@ -320,7 +339,13 @@ app.get('/api/auth/student/me', (req, res) => {
     return res.status(401).json({ success: false, message: 'Not authenticated as student.' });
   }
 
-  const pct = student.totalClasses > 0 ? Number(((student.attendedClasses / student.totalClasses) * 100).toFixed(1)) : 0;
+  const leaves = student.approvedLeaveClasses || 0;
+  const effectiveClasses = Math.max(0, student.totalClasses - leaves);
+  const pct = student.totalClasses > 0 ? (effectiveClasses > 0 ? Number(((student.attendedClasses / effectiveClasses) * 100).toFixed(1)) : 100.0) : 0;
+
+  const todayStr = new Date().toISOString().split('T')[0];
+  const todayApprovedLeave = leaveRequests.find(r => r.rollNo === student.rollNo && r.status === 'APPROVED' && r.date === todayStr);
+
   return res.json({
     authenticated: true,
     student: {
@@ -332,8 +357,12 @@ app.get('/api/auth/student/me', (req, res) => {
       section: student.section,
       attendedClasses: student.attendedClasses,
       totalClasses: student.totalClasses,
+      approvedLeaveClasses: leaves,
+      effectiveClasses: effectiveClasses,
       percentage: pct,
       isDetentionRisk: pct < 75.0,
+      onLeaveToday: !!todayApprovedLeave,
+      todayLeaveDetails: todayApprovedLeave ? { type: todayApprovedLeave.type, reason: todayApprovedLeave.reason } : null,
       attendanceHistory: student.attendanceHistory
     }
   });
@@ -383,6 +412,7 @@ app.post('/api/students', (req, res) => {
     section: section || 'A',
     attendedClasses: attendedCount,
     totalClasses: baselineClasses,
+    approvedLeaveClasses: 0,
     boundDeviceId: null,
     attendanceHistory: []
   };
@@ -413,6 +443,7 @@ app.post('/api/students/bulk-import', (req, res) => {
           section: s.section || 'A',
           attendedClasses: s.attendedClasses || 0,
           totalClasses: s.totalClasses || 0,
+          approvedLeaveClasses: 0,
           boundDeviceId: null,
           attendanceHistory: []
         });
@@ -436,6 +467,7 @@ app.post('/api/students/bulk-import', (req, res) => {
             section: 'A',
             attendedClasses: 0,
             totalClasses: 0,
+            approvedLeaveClasses: 0,
             boundDeviceId: null,
             attendanceHistory: []
           });
@@ -458,7 +490,9 @@ app.get('/api/students/:rollNo/history', (req, res) => {
     return res.status(404).json({ success: false, message: 'Student not found.' });
   }
 
-  const pct = student.totalClasses > 0 ? Number(((student.attendedClasses / student.totalClasses) * 100).toFixed(1)) : 0;
+  const leaves = student.approvedLeaveClasses || 0;
+  const effective = Math.max(0, student.totalClasses - leaves);
+  const pct = student.totalClasses > 0 ? (effective > 0 ? Number(((student.attendedClasses / effective) * 100).toFixed(1)) : 100.0) : 0;
   res.json({
     rollNo: student.rollNo,
     name: student.name,
@@ -466,6 +500,8 @@ app.get('/api/students/:rollNo/history', (req, res) => {
     percentage: pct,
     attendedClasses: student.attendedClasses,
     totalClasses: student.totalClasses,
+    approvedLeaveClasses: leaves,
+    effectiveClasses: effective,
     history: student.attendanceHistory
   });
 });
@@ -517,20 +553,37 @@ app.post('/api/class/leave-requests/:id/review', (req, res) => {
     return res.status(404).json({ success: false, message: 'Leave request not found.' });
   }
 
+  const todayStr = new Date().toISOString().split('T')[0];
+
   if (action === 'APPROVE') {
     request.status = 'APPROVED';
     request.reviewedAt = new Date().toLocaleString();
 
     const student = studentsDatabase.find(s => s.rollNo === request.rollNo);
     if (student) {
-      student.attendedClasses += 1;
-      student.attendanceHistory.unshift({
-        date: request.date,
-        topic: `[Approved Excuse] ${request.type}`,
-        status: 'VERIFIED',
-        time: 'EXCUSED',
-        clientIp: 'FACULTY_EXCUSE_APPROVAL'
-      });
+      // If a class session is currently active and today matches the request date:
+      if (activeClassSession && activeClassSession.status === 'IN_PROGRESS' && request.date === todayStr) {
+        if (!activeClassSession.onLeaveStudents) activeClassSession.onLeaveStudents = [];
+        if (!activeClassSession.onLeaveStudents.some(l => l.rollNo === student.rollNo)) {
+          activeClassSession.onLeaveStudents.push({
+            rollNo: student.rollNo,
+            name: student.name,
+            type: request.type,
+            reason: request.reason,
+            leaveId: request.id
+          });
+          markedRollsThisSession.add(student.rollNo);
+        }
+      }
+
+      // If student has an ABSENT entry in attendanceHistory for this date, convert it to EXCUSED and exempt it:
+      const existingHistoryIndex = student.attendanceHistory.findIndex(h => h.date === request.date && h.status === 'ABSENT');
+      if (existingHistoryIndex !== -1) {
+        student.attendanceHistory[existingHistoryIndex].status = 'EXCUSED';
+        student.attendanceHistory[existingHistoryIndex].topic += ` [Exempted Leave: ${request.type}]`;
+        student.attendanceHistory[existingHistoryIndex].time = 'ON_LEAVE';
+        student.approvedLeaveClasses = (student.approvedLeaveClasses || 0) + 1;
+      }
     }
   } else {
     request.status = 'REJECTED';
@@ -539,6 +592,13 @@ app.post('/api/class/leave-requests/:id/review', (req, res) => {
 
   const metrics = computeDetailedAnalytics();
   broadcastSse('roster_updated', metrics);
+  if (activeClassSession && activeClassSession.status === 'IN_PROGRESS') {
+    broadcastSse('class_roster_updated', {
+      onLeaveCount: (activeClassSession.onLeaveStudents || []).length,
+      presentCount: activeClassSession.presentStudents.length,
+      onLeaveStudents: activeClassSession.onLeaveStudents
+    });
+  }
   res.json({ success: true, message: `Leave request ${request.id} marked as ${request.status}`, request });
 });
 
@@ -557,6 +617,31 @@ app.post('/api/class/start', (req, res) => {
       message: `A class session is already in progress: "${activeClassSession.topic}"`
     });
   }
+
+  markedRollsThisSession.clear();
+  deviceRegistry.clear();
+
+  const todayStr = new Date().toISOString().split('T')[0];
+
+  // LEAVE EXEMPTION MECHANISM:
+  // Pre-load all students who have approved leave for today's date!
+  const approvedLeavesToday = leaveRequests.filter(r => r.status === 'APPROVED' && r.date === todayStr);
+  const onLeaveStudents = [];
+
+  approvedLeavesToday.forEach(r => {
+    const st = studentsDatabase.find(s => s.rollNo === r.rollNo);
+    if (st && !onLeaveStudents.some(item => item.rollNo === st.rollNo)) {
+      onLeaveStudents.push({
+        rollNo: st.rollNo,
+        name: st.name,
+        type: r.type,
+        reason: r.reason,
+        leaveId: r.id
+      });
+      // Pre-mark roll number so they are automatically recorded as ON_LEAVE and not absent
+      markedRollsThisSession.add(st.rollNo);
+    }
+  });
 
   const sessionId = 'LEC-' + Date.now().toString(36).toUpperCase();
   activeClassSession = {
@@ -581,14 +666,16 @@ app.post('/api/class/start', (req, res) => {
       studentUrl: ''
     },
     presentStudents: [],
+    onLeaveStudents: onLeaveStudents,
     blockedAttempts: []
   };
 
-  markedRollsThisSession.clear();
-  deviceRegistry.clear();
-
   broadcastSse('class_started', activeClassSession);
-  res.json({ success: true, message: 'Class session started', session: activeClassSession });
+  res.json({
+    success: true,
+    message: `Class session started. ${onLeaveStudents.length} student(s) on approved leave pre-marked as excused.`,
+    session: activeClassSession
+  });
 });
 
 // POST Toggle Security Strictness (IP Check, Device Lock)
@@ -743,22 +830,46 @@ app.post('/api/class/end', (req, res) => {
   }
 
   const presentRolls = new Set(activeClassSession.presentStudents.map(p => p.rollNo));
+  const leaveMap = new Map((activeClassSession.onLeaveStudents || []).map(l => [l.rollNo, l]));
   const todayStr = new Date().toISOString().split('T')[0];
 
   studentsDatabase.forEach(s => {
     s.totalClasses += 1;
     const wasPresent = presentRolls.has(s.rollNo);
+    const wasOnLeave = leaveMap.has(s.rollNo);
+
     if (wasPresent) {
       s.attendedClasses += 1;
+      s.attendanceHistory.unshift({
+        date: todayStr,
+        topic: activeClassSession.topic,
+        status: 'VERIFIED',
+        time: activeClassSession.presentStudents.find(p => p.rollNo === s.rollNo)?.time || '10:00:00',
+        clientIp: activeClassSession.presentStudents.find(p => p.rollNo === s.rollNo)?.clientIp || '127.0.0.1'
+      });
+    } else if (wasOnLeave) {
+      // CRITICAL LEAVE EXEMPTION:
+      // An approved leave increments approvedLeaveClasses alongside totalClasses,
+      // so effectiveClasses (totalClasses - approvedLeaveClasses) remains identical.
+      // Therefore, the student's attendance percentage does NOT decrease!
+      s.approvedLeaveClasses = (s.approvedLeaveClasses || 0) + 1;
+      const leaveData = leaveMap.get(s.rollNo);
+      s.attendanceHistory.unshift({
+        date: todayStr,
+        topic: `${activeClassSession.topic} [Exempted: ${leaveData ? leaveData.type : 'Approved Leave'}]`,
+        status: 'EXCUSED',
+        time: 'ON_LEAVE',
+        clientIp: 'EXEMPTED_APPROVED_LEAVE'
+      });
+    } else {
+      s.attendanceHistory.unshift({
+        date: todayStr,
+        topic: activeClassSession.topic,
+        status: 'ABSENT',
+        time: '--',
+        clientIp: '--'
+      });
     }
-
-    s.attendanceHistory.unshift({
-      date: todayStr,
-      topic: activeClassSession.topic,
-      status: wasPresent ? 'VERIFIED' : 'ABSENT',
-      time: wasPresent ? (activeClassSession.presentStudents.find(p => p.rollNo === s.rollNo)?.time || '10:00:00') : '--',
-      clientIp: wasPresent ? (activeClassSession.presentStudents.find(p => p.rollNo === s.rollNo)?.clientIp || '127.0.0.1') : '--'
-    });
   });
 
   historicalLectures.push({
@@ -766,6 +877,7 @@ app.post('/api/class/end', (req, res) => {
     date: todayStr,
     topic: activeClassSession.topic,
     presentCount: presentRolls.size,
+    onLeaveCount: leaveMap.size,
     totalEnrolled: studentsDatabase.length,
     pct: studentsDatabase.length > 0 ? Number(((presentRolls.size / studentsDatabase.length) * 100).toFixed(1)) : 0
   });
@@ -778,7 +890,7 @@ app.post('/api/class/end', (req, res) => {
 
   res.json({
     success: true,
-    message: `Lecture completed. Attendance finalized for ${presentRolls.size}/${studentsDatabase.length} students.`,
+    message: `Lecture completed. Attendance finalized: ${presentRolls.size} present, ${leaveMap.size} on approved leave, ${studentsDatabase.length - presentRolls.size - leaveMap.size} absent out of ${studentsDatabase.length} students.`,
     session: activeClassSession,
     metrics: updatedMetrics
   });
@@ -791,12 +903,21 @@ app.get('/api/class/active', (req, res) => {
   }
 
   const presentSet = new Set(activeClassSession.presentStudents.map(p => p.rollNo));
-  const fullRosterStatus = studentsDatabase.map(s => ({
-    rollNo: s.rollNo,
-    name: s.name,
-    isPresent: presentSet.has(s.rollNo),
-    record: activeClassSession.presentStudents.find(p => p.rollNo === s.rollNo) || null
-  }));
+  const leaveMap = new Map((activeClassSession.onLeaveStudents || []).map(l => [l.rollNo, l]));
+
+  const fullRosterStatus = studentsDatabase.map(s => {
+    const isPres = presentSet.has(s.rollNo);
+    const isLeave = leaveMap.has(s.rollNo);
+    return {
+      rollNo: s.rollNo,
+      name: s.name,
+      isPresent: isPres,
+      isOnLeave: isLeave,
+      status: isPres ? 'PRESENT' : (isLeave ? 'ON_LEAVE' : 'ABSENT'),
+      leaveInfo: isLeave ? leaveMap.get(s.rollNo) : null,
+      record: activeClassSession.presentStudents.find(p => p.rollNo === s.rollNo) || null
+    };
+  });
 
   const now = Date.now();
   const isQrStillValid = activeClassSession.qrState.isActive && (now < activeClassSession.qrState.expiresAt);
@@ -809,7 +930,9 @@ app.get('/api/class/active', (req, res) => {
       isQrStillValid,
       remainingSeconds,
       presentCount: activeClassSession.presentStudents.length,
+      onLeaveCount: (activeClassSession.onLeaveStudents || []).length,
       totalEnrolled: studentsDatabase.length,
+      onLeaveStudents: activeClassSession.onLeaveStudents || [],
       roster: fullRosterStatus
     }
   });
@@ -849,8 +972,27 @@ app.post('/api/attendance/mark', (req, res) => {
   const studentDisplayName = authenticatedStudent.name;
   const fp = deviceFingerprint || 'fp_device_' + detectedIp;
 
-  // SECURITY CHECK 1: Duplicate submission
+  // LEAVE CHECK & DUPLICATE CHECK:
   if (markedRollsThisSession.has(cleanRoll)) {
+    // Check if pre-marked because student is on approved leave
+    if (activeClassSession.onLeaveStudents && activeClassSession.onLeaveStudents.some(l => l.rollNo === cleanRoll)) {
+      const leaveInfo = activeClassSession.onLeaveStudents.find(l => l.rollNo === cleanRoll);
+      return res.json({
+        success: true,
+        code: 'STUDENT_ON_APPROVED_LEAVE',
+        message: `You are on approved leave (${leaveInfo.type}) for today's lecture. This session is officially exempted and will not count against your attendance.`,
+        data: {
+          receiptId: 'EXEMPT-' + cleanRoll,
+          rollNo: cleanRoll,
+          name: studentDisplayName,
+          status: 'EXCUSED_LEAVE',
+          sessionTopic: activeClassSession.topic,
+          timestamp: new Date().toLocaleTimeString('en-US', { hour12: false }),
+          verifiedIp: detectedIp
+        }
+      });
+    }
+
     const blockedLog = logSecurityAudit(cleanRoll, studentDisplayName, detectedIp, fp, 'BLOCKED', 'DUPLICATE_ROLL_NUMBER');
     broadcastSse('attendance_attempt', blockedLog);
     return res.status(409).json({
@@ -982,7 +1124,9 @@ app.get('/api/student/:rollNo/hall-ticket', (req, res) => {
     return res.status(404).json({ success: false, message: 'Student record not found.' });
   }
 
-  const pct = student.totalClasses > 0 ? Number(((student.attendedClasses / student.totalClasses) * 100).toFixed(1)) : 0;
+  const leaves = student.approvedLeaveClasses || 0;
+  const effective = Math.max(0, student.totalClasses - leaves);
+  const pct = student.totalClasses > 0 ? (effective > 0 ? Number(((student.attendedClasses / effective) * 100).toFixed(1)) : 100.0) : 0;
   const isEligible = pct >= 75.0;
 
   res.json({
@@ -997,6 +1141,8 @@ app.get('/api/student/:rollNo/hall-ticket', (req, res) => {
       section: student.section,
       attended: student.attendedClasses,
       total: student.totalClasses,
+      approvedLeaves: leaves,
+      effectiveTotal: effective,
       percentage: pct,
       isEligible,
       clearanceStatus: isEligible ? 'CLEARED FOR FINAL PRACTICAL EXAM' : 'DETAINED - SHORTAGE OF ATTENDANCE',
