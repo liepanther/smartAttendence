@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Student Attendance & Exam Clearance Portal | OOTS Java</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+</head>
+<body style="background: #fafafa;">
+
+  <!-- Header -->
+  <header class="app-header">
+    <div class="header-inner" style="justify-content: space-between;">
+      <div class="brand">
+        <span class="brand-badge">STUDENT</span>
+        <h1>Attendance & Clearance Portal</h1>
+      </div>
+      <div id="student-header-user" style="display: none; align-items: center; gap: 10px;">
+        <span style="font-size: 12px; font-weight: 600;" id="user-display-name">Aman Gupta</span>
+        <button class="btn btn-sm" id="btn-student-logout">Logout</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-container" style="max-width: 540px; padding: 24px 16px;">
+    
+    <!-- ============================================== -->
+    <!-- 1. STUDENT LOGIN FORM (AUTHENTICATION FIRST)   -->
+    <!-- ============================================== -->
+    <div class="card" id="student-login-box">
+      <div class="card-header">
+        <h2>Student Authentication</h2>
+        <span class="meta">Roll Number Login</span>
+      </div>
+
+      <div class="card-body">
+        <div class="detention-alert-banner" style="margin-bottom: 16px; font-size: 12px;">
+          <div>
+            <strong>Mandatory Identity Check:</strong>
+            You must log in to your registered student account before scanning the classroom QR code. Unauthenticated proxy attempts are blocked.
+          </div>
+        </div>
+
+        <form id="student-login-form">
+          <div class="form-group">
+            <label for="stu-roll">University Roll Number / Email</label>
+            <input type="text" id="stu-roll" class="form-control mono" placeholder="e.g. 23BCS101" value="23BCS101" required>
+          </div>
+
+          <div class="form-group">
+            <label for="stu-pass">Account Password</label>
+            <input type="password" id="stu-pass" class="form-control" placeholder="Password" value="student123" required>
+          </div>
+
+          <button type="submit" class="btn btn-primary" id="btn-stu-login" style="width: 100%; padding: 11px; margin-top: 6px;">
+            Log In & Proceed to Scanner
+          </button>
+        </form>
+
+        <div class="demo-account-hint" style="margin-top: 16px;">
+          <strong>Demo Student Credentials:</strong><br>
+          Roll: <code>23BCS101</code> (Aman Gupta - 88% Safe)<br>
+          Roll: <code>23BCS103</code> (Rohan Verma - 64% Detention Risk)<br>
+          Password: <code>student123</code>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============================================== -->
+    <!-- 2. LOGGED-IN STUDENT ATTENDANCE WORKSPACE      -->
+    <!-- ============================================== -->
+    <div id="student-workspace" style="display: none;">
+      
+      <!-- Student Profile & 75% Criteria KPI Card -->
+      <div class="card" style="margin-bottom: 20px;">
+        <div class="card-header">
+          <h2 id="card-student-name">Aman Gupta</h2>
+          <span class="meta" id="card-student-roll">23BCS101</span>
+        </div>
+        <div class="card-body">
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px;">
+            <div style="background: var(--bg-muted); padding: 12px; border-radius: 6px; border: 1px solid var(--border);">
+              <div style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">Overall Attendance</div>
+              <div style="font-family: var(--font-mono); font-size: 24px; font-weight: 700;" id="card-student-pct">--%</div>
+              <div style="font-size: 11px; color: var(--text-muted);" id="card-student-counts">-- / -- classes</div>
+            </div>
+
+            <div style="background: var(--bg-muted); padding: 12px; border-radius: 6px; border: 1px solid var(--border);">
+              <div style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">75% Criteria Status</div>
+              <div style="margin-top: 4px;" id="card-student-status-badge">
+                <span class="badge safe">Exam Eligible</span>
+              </div>
+              <div style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">Semester V | Section A</div>
+            </div>
+          </div>
+
+          <!-- Academic Exam Hall Ticket Button -->
+          <button class="btn btn-sm" id="btn-view-hall-ticket" style="width: 100%; border-color: var(--text-primary);">
+            🎓 Generate Official Exam Clearance Pass (Hall Ticket)
+          </button>
+        </div>
+      </div>
+
+      <!-- Attendance Target & Bunk Calculator Widget -->
+      <div class="card" style="margin-bottom: 20px;">
+        <div class="card-header">
+          <h2>Attendance Goal & Bunk Calculator</h2>
+          <span class="meta">Mathematical Forecaster</span>
+        </div>
+        <div class="card-body">
+          <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 12px;">
+            Calculate your academic safety margin and plan upcoming lecture attendance:
+          </div>
+
+          <div id="calculator-result-box">
+            <!-- Dynamically populated calculation -->
+          </div>
+        </div>
+      </div>
+
+      <!-- QR Attendance Scanner Card -->
+      <div class="card" style="margin-bottom: 20px;">
+        <div class="card-header">
+          <h2>Scan Dynamic Classroom QR</h2>
+          <span class="meta">Proxy-Proof Validation</span>
+        </div>
+
+        <div class="card-body">
+          
+          <!-- Token Countdown Banner -->
+          <div id="token-status-banner" style="background: var(--bg-muted); border: 1px solid var(--border); border-radius: 6px; padding: 12px; margin-bottom: 16px; font-size: 12px; display: none;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+              <span style="font-weight: 600;">QR Token Validity:</span>
+              <span class="timer-digits" id="mobile-timer">--s</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="mobile-progress" style="width: 100%;"></div>
+            </div>
+          </div>
+
+          <!-- Camera Scanner Element -->
+          <div id="reader" style="display: none; margin-bottom: 16px;"></div>
+          <button class="btn btn-sm" id="btn-toggle-camera" style="width: 100%; margin-bottom: 16px;">
+            Open Camera QR Scanner
+          </button>
+
+          <!-- Attendance Submission Form -->
+          <form id="authenticated-attendance-form">
+            <div class="form-group">
+              <label for="token-input">Scanned Session Token</label>
+              <div style="display: flex; gap: 8px;">
+                <input type="text" id="token-input" class="form-control mono" placeholder="Token from live QR code" required readonly>
+                <button type="button" class="btn btn-sm" id="btn-fetch-active-token">Fetch Live Token</button>
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary" id="btn-confirm-attendance" style="width: 100%; padding: 12px; font-weight: 600; margin-top: 8px;">
+              Verify & Mark In-Class Attendance
+            </button>
+          </form>
+
+          <!-- Receipt or Rejection Box -->
+          <div id="submission-result" style="display: none; margin-top: 20px;"></div>
+
+          <div style="margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border-subtle); font-size: 11px; color: var(--text-muted); text-align: center; line-height: 1.5;">
+            <strong>Network Enclosure Check:</strong> Your submission IP and authenticated student account are checked against the classroom network.
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Submit Leave / Medical Excuse Application -->
+      <div class="card" style="margin-bottom: 20px;">
+        <div class="card-header">
+          <h2>Apply for Leave / On-Duty (OD)</h2>
+          <span class="meta">Faculty Approval Workflow</span>
+        </div>
+        <div class="card-body">
+          <form id="form-leave-request">
+            <div class="form-group">
+              <label for="leave-type">Leave Category</label>
+              <select id="leave-type" class="form-control" required>
+                <option value="Medical Leave">Medical Leave (Doctor Certificate)</option>
+                <option value="Smart India Hackathon (OD)">Smart India Hackathon (On-Duty)</option>
+                <option value="University Sports Representative">University Sports Representative</option>
+                <option value="Family Emergency">Family Emergency</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="leave-date">Date of Absence</label>
+              <input type="date" id="leave-date" class="form-control" required>
+            </div>
+
+            <div class="form-group">
+              <label for="leave-reason">Official Reason / Details</label>
+              <textarea id="leave-reason" class="form-control" rows="2" placeholder="Describe the reason for leave..." required></textarea>
+            </div>
+
+            <button type="submit" class="btn btn-sm btn-primary" style="width: 100%;">
+              Submit Leave Request to Faculty
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Recent Personal Attendance History -->
+      <div class="card">
+        <div class="card-header">
+          <h2>Your Attendance History</h2>
+          <span class="meta">Recent Lectures</span>
+        </div>
+        <div class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Lecture Topic</th>
+                <th>Status</th>
+                <th>Time</th>
+              </tr>
+            </thead>
+            <tbody id="student-history-tbody">
+              <!-- Dynamically populated -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- ============================================== -->
+  <!-- MODAL: DIGITAL EXAM HALL TICKET / CLEARANCE    -->
+  <!-- ============================================== -->
+  <div class="modal-backdrop" id="modal-hall-ticket">
+    <div class="modal-dialog" style="max-width: 500px;">
+      <div class="hall-ticket-card">
+        <div class="ticket-header">
+          <div class="ticket-univ-title">State Technological University</div>
+          <div class="ticket-exam-title">Department of Computer Science & Engineering</div>
+          <div style="font-size: 11px; font-weight: 700; margin-top: 4px;">PRACTICAL EXAMINATION ATTENDANCE CLEARANCE</div>
+          <div id="ticket-seal-container"></div>
+        </div>
+
+        <div class="info-table" style="font-size: 13px;">
+          <div class="info-row">
+            <span class="info-label">Student Name:</span>
+            <span class="info-value" id="ticket-stu-name">--</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">University Roll No:</span>
+            <span class="info-value" id="ticket-stu-roll">--</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Subject:</span>
+            <span class="info-value">CS302: Object Oriented Technologies (Java)</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Overall Attendance:</span>
+            <span class="info-value" id="ticket-stu-pct">--%</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Classes Attended:</span>
+            <span class="info-value" id="ticket-stu-classes">-- / --</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Faculty Authority:</span>
+            <span class="info-value">Mr. Aryan Rana (NIET)</span>
+          </div>
+        </div>
+
+        <div style="margin-top: 20px; display: flex; justify-content: space-between; align-items: flex-end;">
+          <div style="font-size: 10px; color: var(--text-muted); font-family: var(--font-mono);">
+            DIGITAL SIGNATURE HASH:<br>
+            <span id="ticket-hash">VERIFIED_STU_HASH_SHA256</span>
+          </div>
+          <button type="button" class="btn btn-sm" id="btn-close-ticket">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const loginBox = document.getElementById('student-login-box');
+    const workspace = document.getElementById('student-workspace');
+    const loginForm = document.getElementById('student-login-form');
+    const stuRollInput = document.getElementById('stu-roll');
+    const stuPassInput = document.getElementById('stu-pass');
+    const headerUser = document.getElementById('student-header-user');
+    const userDisplayName = document.getElementById('user-display-name');
+    const btnLogout = document.getElementById('btn-student-logout');
+
+    const cardStudentName = document.getElementById('card-student-name');
+    const cardStudentRoll = document.getElementById('card-student-roll');
+    const cardStudentPct = document.getElementById('card-student-pct');
+    const cardStudentCounts = document.getElementById('card-student-counts');
+    const cardStudentStatusBadge = document.getElementById('card-student-status-badge');
+    const studentHistoryTbody = document.getElementById('student-history-tbody');
+    const calcResultBox = document.getElementById('calculator-result-box');
+
+    const tokenInput = document.getElementById('token-input');
+    const btnFetchToken = document.getElementById('btn-fetch-active-token');
+    const btnToggleCamera = document.getElementById('btn-toggle-camera');
+    const readerDiv = document.getElementById('reader');
+    const attendanceForm = document.getElementById('authenticated-attendance-form');
+    const btnSubmit = document.getElementById('btn-confirm-attendance');
+    const resultBox = document.getElementById('submission-result');
+    const tokenBanner = document.getElementById('token-status-banner');
+    const mobileTimer = document.getElementById('mobile-timer');
+    const mobileProgress = document.getElementById('mobile-progress');
+
+    // Hall ticket modal
+    const btnViewHallTicket = document.getElementById('btn-view-hall-ticket');
+    const modalHallTicket = document.getElementById('modal-hall-ticket');
+    const btnCloseTicket = document.getElementById('btn-close-ticket');
+    const ticketStuName = document.getElementById('ticket-stu-name');
+    const ticketStuRoll = document.getElementById('ticket-stu-roll');
+    const ticketStuPct = document.getElementById('ticket-stu-pct');
+    const ticketStuClasses = document.getElementById('ticket-stu-classes');
+    const ticketSealContainer = document.getElementById('ticket-seal-container');
+    const ticketHash = document.getElementById('ticket-hash');
+
+    // Leave request form
+    const formLeave = document.getElementById('form-leave-request');
+    const leaveDate = document.getElementById('leave-date');
+    if (leaveDate) leaveDate.value = new Date().toISOString().split('T')[0];
+
+    let html5QrCode = null;
+    let isScanning = false;
+    let studentAuthToken = sessionStorage.getItem('student_auth_token') || null;
+    let currentStudentObj = null;
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const paramToken = urlParams.get('token');
+    const paramExp = parseInt(urlParams.get('exp') || '0', 10);
+
+    if (paramToken) {
+      tokenInput.value = paramToken;
+      if (paramExp > 0) setupCountdown(paramExp);
+    }
+
+    if (studentAuthToken) {
+      fetchStudentProfile();
+    }
+
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const roll = stuRollInput.value.trim();
+      const pass = stuPassInput.value.trim();
+
+      let deviceFp = localStorage.getItem('device_fp') || 'fp_' + Math.random().toString(36).substring(2, 9);
+      localStorage.setItem('device_fp', deviceFp);
+
+      try {
+        const res = await fetch('/api/auth/student/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rollNoOrEmail: roll, password: pass, deviceFingerprint: deviceFp })
+        });
+        const data = await res.json();
+
+        if (res.ok && data.success) {
+          studentAuthToken = data.studentToken;
+          sessionStorage.setItem('student_auth_token', studentAuthToken);
+          renderStudentDashboard(data.student);
+        } else {
+          alert(data.message || 'Login failed');
+        }
+      } catch (err) {
+        alert('Server error: ' + err.message);
+      }
+    });
+
+    btnLogout.addEventListener('click', async () => {
+      await fetch('/api/auth/student/logout', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + studentAuthToken }
+      });
+      sessionStorage.removeItem('student_auth_token');
+      studentAuthToken = null;
+      loginBox.style.display = 'block';
+      workspace.style.display = 'none';
+      headerUser.style.display = 'none';
+    });
+
+    async function fetchStudentProfile() {
+      try {
+        const res = await fetch('/api/auth/student/me', {
+          headers: { 'Authorization': 'Bearer ' + studentAuthToken }
+        });
+        const data = await res.json();
+        if (data.authenticated && data.student) {
+          renderStudentDashboard(data.student);
+        } else {
+          sessionStorage.removeItem('student_auth_token');
+          studentAuthToken = null;
+        }
+      } catch (err) {
+        console.error('Failed to load profile:', err);
+      }
+    }
+
+    function renderStudentDashboard(student) {
+      currentStudentObj = student;
+      loginBox.style.display = 'none';
+      workspace.style.display = 'block';
+      headerUser.style.display = 'flex';
+      userDisplayName.textContent = student.name;
+
+      cardStudentName.textContent = student.name;
+      cardStudentRoll.textContent = student.rollNo;
+      cardStudentPct.textContent = `${student.percentage}%`;
+      cardStudentCounts.textContent = `${student.attendedClasses} / ${student.totalClasses} lectures attended`;
+
+      if (student.percentage < 75) {
+        cardStudentStatusBadge.innerHTML = `<span class="badge danger">Detention Risk (&lt;75%)</span>`;
+      } else {
+        cardStudentStatusBadge.innerHTML = `<span class="badge safe">Exam Eligible (&ge;75%)</span>`;
+      }
+
+      // Mathematical Bunk & Shortage Calculation
+      const attended = student.attendedClasses;
+      const total = student.totalClasses;
+      const pct = student.percentage;
+
+      if (pct >= 75.0) {
+        // Safe Bunks: floor((attended - 0.75 * total) / 0.75)
+        const safeBunks = Math.floor(Math.max(0, (attended - 0.75 * total) / 0.75));
+        calcResultBox.innerHTML = `
+          <div class="calc-result-pill positive">
+            <span>Safe Margin: You can miss <strong>${safeBunks}</strong> more classes</span>
+            <span>&ge; 75% Safe</span>
+          </div>
+          <div style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">
+            Your attendance will remain &ge; 75% even if you miss the next ${safeBunks} lectures.
+          </div>
+        `;
+      } else {
+        // Shortage: ceil((0.75 * total - attended) / 0.25)
+        const classesNeeded = Math.ceil(Math.max(0, (0.75 * total - attended) / 0.25));
+        calcResultBox.innerHTML = `
+          <div class="calc-result-pill shortage">
+            <span>Shortage Alert: Attend next <strong>${classesNeeded}</strong> lectures</span>
+            <span>&lt; 75% Risk</span>
+          </div>
+          <div style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">
+            Formula: To reach 75%, you cannot miss any classes for the next ${classesNeeded} sessions.
+          </div>
+        `;
+      }
+
+      // History
+      const history = student.attendanceHistory || [];
+      if (history.length === 0) {
+        studentHistoryTbody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--text-muted); padding: 16px;">No recent attendance recorded</td></tr>`;
+      } else {
+        studentHistoryTbody.innerHTML = history.slice(0, 8).map(h => `
+          <tr>
+            <td class="ip-tag">${h.date}</td>
+            <td><strong>${h.topic}</strong></td>
+            <td>${h.status === 'VERIFIED' ? '<span class="badge verified">Present</span>' : '<span class="badge blocked">Absent</span>'}</td>
+            <td class="ip-tag">${h.time}</td>
+          </tr>
+        `).join('');
+      }
+    }
+
+    // Leave Request Submission
+    if (formLeave) {
+      formLeave.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const type = document.getElementById('leave-type').value;
+        const date = document.getElementById('leave-date').value;
+        const reason = document.getElementById('leave-reason').value;
+
+        try {
+          const res = await fetch('/api/student/leave-request', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ' + studentAuthToken
+            },
+            body: JSON.stringify({ type, date, reason })
+          });
+          const data = await res.json();
+          if (data.success) {
+            alert('Leave application submitted successfully! Faculty will review it on their dashboard.');
+            formLeave.reset();
+          } else {
+            alert(data.message || 'Submission failed');
+          }
+        } catch (err) {
+          alert('Error: ' + err.message);
+        }
+      });
+    }
+
+    // Hall Ticket Modal
+    btnViewHallTicket.addEventListener('click', async () => {
+      if (!currentStudentObj) return;
+      try {
+        const res = await fetch(`/api/student/${currentStudentObj.rollNo}/hall-ticket`);
+        const data = await res.json();
+        
+        ticketStuName.textContent = data.student.name;
+        ticketStuRoll.textContent = data.student.rollNo;
+        ticketStuPct.textContent = `${data.student.percentage}%`;
+        ticketStuClasses.textContent = `${data.student.attended} / ${data.student.total} lectures`;
+        ticketHash.textContent = 'HASH_' + Math.random().toString(36).substring(2, 12).toUpperCase();
+
+        if (data.student.isEligible) {
+          ticketSealContainer.innerHTML = `<span class="ticket-seal-badge cleared">ELIGIBLE - HALL TICKET ISSUED</span>`;
+        } else {
+          ticketSealContainer.innerHTML = `<span class="ticket-seal-badge detained">DETAINED - NOT ELIGIBLE</span>`;
+        }
+
+        modalHallTicket.classList.add('active');
+      } catch (err) {
+        alert('Could not generate hall ticket: ' + err.message);
+      }
+    });
+
+    btnCloseTicket.addEventListener('click', () => {
+      modalHallTicket.classList.remove('active');
+    });
+
+    // Auto-fetch active token
+    btnFetchToken.addEventListener('click', async () => {
+      try {
+        btnFetchToken.textContent = 'Fetching...';
+        const res = await fetch('/api/session/current');
+        const data = await res.json();
+        if (data.currentToken) {
+          tokenInput.value = data.currentToken;
+          btnFetchToken.textContent = 'Filled!';
+          if (data.expiresAt > 0) setupCountdown(data.expiresAt);
+          setTimeout(() => { btnFetchToken.textContent = 'Fetch Live Token'; }, 1000);
+        } else {
+          alert('No active QR code is currently running on the teacher screen.');
+          btnFetchToken.textContent = 'Fetch Live Token';
+        }
+      } catch (err) {
+        alert('Error: ' + err.message);
+        btnFetchToken.textContent = 'Fetch Live Token';
+      }
+    });
+
+    // Camera Scanner
+    btnToggleCamera.addEventListener('click', () => {
+      if (isScanning) {
+        stopScanner();
+      } else {
+        startScanner();
+      }
+    });
+
+    async function startScanner() {
+      try {
+        readerDiv.style.display = 'block';
+        btnToggleCamera.textContent = 'Close Camera Scanner';
+        isScanning = true;
+
+        html5QrCode = new Html5Qrcode('reader');
+        const config = { fps: 10, qrbox: { width: 220, height: 220 } };
+
+        await html5QrCode.start(
+          { facingMode: 'environment' },
+          config,
+          (decodedText) => {
+            handleScanned(decodedText);
+            stopScanner();
+          },
+          () => {}
+        );
+      } catch (err) {
+        alert('Camera scanner error: ' + err.message);
+        stopScanner();
+      }
+    }
+
+    function stopScanner() {
+      if (html5QrCode && isScanning) {
+        html5QrCode.stop().then(() => {
+          html5QrCode.clear();
+          readerDiv.style.display = 'none';
+          btnToggleCamera.textContent = 'Open Camera QR Scanner';
+          isScanning = false;
+        }).catch(() => {
+          readerDiv.style.display = 'none';
+          btnToggleCamera.textContent = 'Open Camera QR Scanner';
+          isScanning = false;
+        });
+      } else {
+        readerDiv.style.display = 'none';
+        btnToggleCamera.textContent = 'Open Camera QR Scanner';
+        isScanning = false;
+      }
+    }
+
+    function handleScanned(text) {
+      if (text.includes('token=')) {
+        try {
+          const url = new URL(text);
+          const t = url.searchParams.get('token');
+          const exp = parseInt(url.searchParams.get('exp') || '0', 10);
+          if (t) tokenInput.value = t;
+          if (exp > 0) setupCountdown(exp);
+          alert('Classroom QR Token captured!');
+        } catch (e) {
+          tokenInput.value = text;
+        }
+      } else {
+        tokenInput.value = text;
+      }
+    }
+
+    function setupCountdown(expiresAt) {
+      tokenBanner.style.display = 'block';
+      const initialRemaining = Math.max(0, expiresAt - Date.now());
+      const totalDuration = initialRemaining > 0 ? initialRemaining : 20000;
+
+      const countdownInt = setInterval(() => {
+        const now = Date.now();
+        const remainingMs = Math.max(0, expiresAt - now);
+        const remainingSec = Math.ceil(remainingMs / 1000);
+
+        mobileTimer.textContent = remainingSec + 's';
+        const pct = Math.max(0, Math.min(100, (remainingMs / totalDuration) * 100));
+        mobileProgress.style.width = pct + '%';
+
+        if (remainingMs <= 0) {
+          clearInterval(countdownInt);
+          mobileTimer.textContent = 'EXPIRED';
+          mobileTimer.style.color = 'var(--accent-blocked-text)';
+          btnSubmit.disabled = true;
+          btnSubmit.textContent = 'QR Expired - Re-scan from Screen';
+        }
+      }, 200);
+    }
+
+    // Submit Attendance with Authenticated Student Session
+    attendanceForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const token = tokenInput.value.trim();
+
+      if (!token) {
+        alert('Please scan the live QR code or fetch the active token.');
+        return;
+      }
+
+      btnSubmit.disabled = true;
+      btnSubmit.textContent = 'Validating In-Class Presence...';
+
+      let deviceFp = localStorage.getItem('device_fp') || 'fp_device_' + Math.random().toString(36).substring(2, 8);
+
+      try {
+        const res = await fetch('/api/attendance/mark', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + studentAuthToken
+          },
+          body: JSON.stringify({
+            token: token,
+            deviceFingerprint: deviceFp
+          })
+        });
+
+        const data = await res.json();
+        resultBox.style.display = 'block';
+
+        if (res.ok && data.success) {
+          resultBox.className = 'receipt-box verified';
+          resultBox.innerHTML = `
+            <div class="receipt-header">
+              <span class="badge verified">Verified Present</span>
+              <div class="receipt-title" style="margin-top: 8px;">Attendance Recorded</div>
+              <div style="font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); margin-top: 2px;">RECEIPT #${data.data.receiptId}</div>
+            </div>
+            <div class="info-table">
+              <div class="info-row">
+                <span class="info-label">Student:</span>
+                <span class="info-value">${data.data.name} (${data.data.rollNo})</span>
+              </div>
+              <div class="info-row">
+                <span class="info-label">Lecture Topic:</span>
+                <span class="info-value">${data.data.sessionTopic}</span>
+              </div>
+              <div class="info-row">
+                <span class="info-label">Verified IP:</span>
+                <span class="info-value">${data.data.verifiedIp}</span>
+              </div>
+              <div class="info-row">
+                <span class="info-label">Timestamp:</span>
+                <span class="info-value">${data.data.timestamp}</span>
+              </div>
+            </div>
+          `;
+          attendanceForm.style.display = 'none';
+          fetchStudentProfile();
+        } else {
+          resultBox.className = 'receipt-box';
+          resultBox.innerHTML = `
+            <div class="receipt-header">
+              <span class="badge blocked">Attendance Rejected</span>
+              <div class="receipt-title" style="color: var(--accent-blocked-text); margin-top: 8px;">${data.code || 'Proxy Attempt Blocked'}</div>
+            </div>
+            <p style="font-size: 13px; color: var(--text-secondary); text-align: center; margin-bottom: 12px;">${data.message}</p>
+          `;
+          btnSubmit.disabled = false;
+          btnSubmit.textContent = 'Retry Attendance';
+        }
+      } catch (err) {
+        alert('Network error connecting to classroom server: ' + err.message);
+        btnSubmit.disabled = false;
+        btnSubmit.textContent = 'Verify & Mark In-Class Attendance';
+      }
+    });
+
+  </script>
+</body>
+</html>

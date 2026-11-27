@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Attendance System | Faculty & Student Platform (OOTS Java)</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+</head>
+<body>
+
+  <!-- ============================================== -->
+  <!-- 1. DUAL-ROLE AUTHENTICATION BOARD              -->
+  <!-- ============================================== -->
+  <div id="auth-overlay">
+    <div class="login-card">
+      <div class="login-header">
+        <span class="login-badge">OOTS JAVA PBL PRACTICAL</span>
+        <h2>Smart Attendance Portal</h2>
+        <p>Object Oriented Technologies (Java) — CS302</p>
+
+        <!-- Role Switcher Tabs -->
+        <div class="role-switcher" style="display: flex; gap: 4px; background: var(--bg-muted); padding: 4px; border-radius: 6px; border: 1px solid var(--border); margin-top: 16px;">
+          <button type="button" class="btn-role active" id="btn-role-teacher" style="flex: 1; padding: 7px; font-size: 12px; font-weight: 600; border: none; border-radius: 4px; cursor: pointer; background: var(--bg-primary); color: var(--text-primary); box-shadow: 0 1px 2px rgba(0,0,0,0.05);">
+            Faculty Login
+          </button>
+          <button type="button" class="btn-role" id="btn-role-student" style="flex: 1; padding: 7px; font-size: 12px; font-weight: 600; border: none; border-radius: 4px; cursor: pointer; background: none; color: var(--text-muted);">
+            Student Login
+          </button>
+        </div>
+      </div>
+
+      <!-- A. Faculty Login Form -->
+      <form id="teacher-login-form">
+        <div class="form-group">
+          <label for="teacher-email">Faculty University Email</label>
+          <input type="email" id="teacher-email" class="form-control" value="aryanrana@niet.co.in" required>
+        </div>
+
+        <div class="form-group">
+          <label for="teacher-password">Password</label>
+          <input type="password" id="teacher-password" class="form-control" value="admin123" required>
+        </div>
+
+        <button type="submit" class="btn btn-primary" id="btn-teacher-submit" style="width: 100%; padding: 10px; margin-top: 6px;">
+          Access Faculty Dashboard
+        </button>
+
+        <div class="demo-account-hint">
+          <strong>Faculty Credentials (Mr. Aryan Rana - NIET):</strong><br>
+          Email: <code>aryanrana@niet.co.in</code> | Pass: <code>admin123</code>
+          <div><button type="button" class="btn-quick-fill" id="btn-fill-teacher-creds">Auto-fill Faculty Credentials</button></div>
+        </div>
+      </form>
+
+      <!-- B. Student Login Form -->
+      <form id="student-login-form-main" style="display: none;">
+        <div class="form-group">
+          <label for="stu-roll-main">University Roll Number / Email</label>
+          <input type="text" id="stu-roll-main" class="form-control mono" placeholder="e.g. 23BCS101" value="23BCS101" required>
+        </div>
+
+        <div class="form-group">
+          <label for="stu-pass-main">Password</label>
+          <input type="password" id="stu-pass-main" class="form-control" placeholder="Password" value="student123" required>
+        </div>
+
+        <button type="submit" class="btn btn-primary" id="btn-student-submit" style="width: 100%; padding: 10px; margin-top: 6px;">
+          Access Student Portal & Scanner
+        </button>
+
+        <div class="demo-account-hint">
+          <strong>Student Demo Credentials:</strong><br>
+          Roll: <code>23BCS101</code> (Aman) | <code>23BCS103</code> (Rohan - 64% At Risk)<br>
+          Password: <code>student123</code>
+          <div><button type="button" class="btn-quick-fill" id="btn-fill-student-creds">Auto-fill Student Credentials</button></div>
+        </div>
+      </form>
+
+    </div>
+  </div>
+
+  <!-- ============================================== -->
+  <!-- 2. TEACHER DASHBOARD CONTAINER                -->
+  <!-- ============================================== -->
+  <div id="app-dashboard" style="display: none;">
+    
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="brand">
+          <span class="brand-badge">CS302</span>
+          <h1>Smart Attendance</h1>
+          <span class="subtitle" id="header-subject-title">Object Oriented Technologies (Java)</span>
+        </div>
+
+        <div class="header-right">
+          <div class="faculty-pill">
+            <span class="name" id="faculty-name">Mr. Aryan Rana</span>
+            <span class="dept">NIET Dept of CSE</span>
+          </div>
+
+          <nav class="nav-tabs">
+            <button class="tab-btn active" data-tab="analytics">Class Overview & Stats</button>
+            <button class="tab-btn" data-tab="students">Students Roster</button>
+            <button class="tab-btn" data-tab="liveclass">Live Class Session</button>
+            <button class="tab-btn" data-tab="leavereqs">Excuse Approvals <span id="pending-leave-badge" class="badge warn" style="display: none; padding: 1px 5px; font-size: 10px;">0</span></button>
+            <button class="tab-btn" data-tab="audit">Security Logs</button>
+            <button class="tab-btn" data-tab="simulator">Proxy Simulator</button>
+            <button class="tab-btn" data-tab="docs">Practical Viva Defense</button>
+          </nav>
+
+          <button class="btn btn-sm" id="btn-logout">Logout</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-container">
+
+      <!-- ========================================== -->
+      <!-- TAB 1: CLASS OVERVIEW & STATS ANALYSIS     -->
+      <!-- ========================================== -->
+      <section id="tab-analytics" class="tab-pane active">
+        
+        <!-- Key Performance Metric Cards -->
+        <div class="metrics-row">
+          <div class="metric-card">
+            <div class="metric-title">Overall Class Attendance</div>
+            <div class="metric-val" id="metric-class-avg">--%</div>
+            <div class="metric-sub">Across <span id="metric-total-classes">25</span> total lectures held</div>
+          </div>
+
+          <div class="metric-card">
+            <div class="metric-title">Total Enrolled Students</div>
+            <div class="metric-val" id="metric-total-students">--</div>
+            <div class="metric-sub">Active batch (Semester V)</div>
+          </div>
+
+          <div class="metric-card danger">
+            <div class="metric-title">Risk of Detention (&lt; 75%)</div>
+            <div class="metric-val" id="metric-detention-count">--</div>
+            <div class="metric-sub">Students falling short of 75% rule</div>
+          </div>
+
+          <div class="metric-card success">
+            <div class="metric-title">Eligible for Exams (&ge; 75%)</div>
+            <div class="metric-val" id="metric-safe-count">--</div>
+            <div class="metric-sub">Clear attendance status</div>
+          </div>
+        </div>
+
+        <!-- Class Attendance Distribution Analysis (External Examiner Highlight) -->
+        <div class="distribution-container">
+          <div class="dist-header">
+            <div>
+              <h3 style="font-size: 14px; font-weight: 700;">Class Attendance Distribution Breakdown</h3>
+              <p style="font-size: 12px; color: var(--text-muted);">Categorization of students across official university academic tiers</p>
+            </div>
+            <span class="badge" id="dist-total-badge" style="background: var(--bg-muted); border: 1px solid var(--border);">15 Students</span>
+          </div>
+
+          <!-- Stacked Graphical Bar -->
+          <div class="dist-bar-track">
+            <div class="dist-seg distinction" id="dist-bar-distinction" style="width: 25%;" title="Distinction (>=85%)"></div>
+            <div class="dist-seg safe" id="dist-bar-safe" style="width: 40%;" title="Regular (75-84.9%)"></div>
+            <div class="dist-seg warning" id="dist-bar-warning" style="width: 20%;" title="Warning (65-74.9%)"></div>
+            <div class="dist-seg critical" id="dist-bar-critical" style="width: 15%;" title="Critical (<65%)"></div>
+          </div>
+
+          <div class="dist-legend">
+            <div class="legend-item">
+              <span class="legend-dot distinction"></span>
+              <strong>Distinction (&ge;85%):</strong> <span id="legend-dist-count">--</span> (<span id="legend-dist-pct">--%</span>)
+            </div>
+            <div class="legend-item">
+              <span class="legend-dot safe"></span>
+              <strong>Regular / Safe (75-84.9%):</strong> <span id="legend-safe-count">--</span> (<span id="legend-safe-pct">--%</span>)
+            </div>
+            <div class="legend-item">
+              <span class="legend-dot warning"></span>
+              <strong>Warning Tier (65-74.9%):</strong> <span id="legend-warn-count">--</span> (<span id="legend-warn-pct">--%</span>)
+            </div>
+            <div class="legend-item">
+              <span class="legend-dot critical"></span>
+              <strong>Critical Shortage (&lt;65%):</strong> <span id="legend-crit-count">--</span> (<span id="legend-crit-pct">--%</span>)
+            </div>
+          </div>
+        </div>
+
+        <!-- Detention Alert Banner -->
+        <div class="detention-alert-banner">
+          <div>
+            <strong>Mandatory University 75% Attendance Regulation:</strong>
+            Students with cumulative attendance under 75% are ineligible for semester-end practical examinations unless sanctioned via approved medical/on-duty leave.
+          </div>
+          <button class="btn btn-sm btn-primary" id="btn-export-detention-csv">Export Official Attendance Sheet (CSV)</button>
+        </div>
+
+        <!-- Detention Watchlist Table -->
+        <div class="card" style="margin-bottom: 24px;">
+          <div class="card-header">
+            <h2>Detention Risk Watchlist (Attendance &lt; 75%)</h2>
+            <span class="meta">Action Required: Academic Counseling</span>
+          </div>
+          <div class="table-wrapper">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Roll Number</th>
+                  <th>Student Name</th>
+                  <th>Email Address</th>
+                  <th>Classes Attended</th>
+                  <th>Attendance %</th>
+                  <th>Status</th>
+                  <th>Classes Needed for 75%</th>
+                </tr>
+              </thead>
+              <tbody id="detention-table-body">
+                <!-- Dynamically loaded -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Historical Lecture Attendance Trend Table -->
+        <div class="card">
+          <div class="card-header">
+            <h2>Lecture-by-Lecture Attendance Trend</h2>
+            <span class="meta">Recent Curriculum Lectures</span>
+          </div>
+          <div class="table-wrapper">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Lecture No</th>
+                  <th>Date</th>
+                  <th>Curriculum Lecture Topic</th>
+                  <th>Present Ratio</th>
+                  <th>Turnout %</th>
+                  <th>Engagement Status</th>
+                </tr>
+              </thead>
+              <tbody id="trends-table-body">
+                <!-- Dynamically loaded -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ========================================== -->
+      <!-- TAB 2: STUDENT DIRECTORY & ADD STUDENT     -->
+      <!-- ========================================== -->
+      <section id="tab-students" class="tab-pane">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Course Master Roster & Database</h2>
+              <span class="meta">Batch 2023-2027 | CS302 OOTS Java</span>
+            </div>
+            <div style="display: flex; gap: 8px;">
+              <input type="text" id="student-search-input" class="form-control" placeholder="Search by name or roll..." style="width: 200px; padding: 6px 10px; font-size: 12px;">
+              <button class="btn btn-sm" id="btn-open-bulk-import">Bulk Import CSV</button>
+              <button class="btn btn-primary btn-sm" id="btn-open-add-student">+ Add Student to Class</button>
+            </div>
+          </div>
+
+          <div class="table-wrapper">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Roll Number</th>
+                  <th>Student Name</th>
+                  <th>Email</th>
+                  <th>Section</th>
+                  <th>Attended / Total</th>
+                  <th>Attendance %</th>
+                  <th>Eligibility</th>
+                  <th>Management Actions</th>
+                </tr>
+              </thead>
+              <tbody id="roster-table-body">
+                <!-- Populated via API -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- TAB 3: LIVE CLASSROOM SESSION & DYNAMIC QR -->
+      <!-- ========================================== -->
+      <section id="tab-liveclass" class="tab-pane">
+        
+        <!-- Class Session Status Banner -->
+        <div class="class-status-banner">
+          <div class="class-info">
+            <span class="badge" id="class-live-badge" style="margin-bottom: 6px; background: var(--bg-muted); border: 1px solid var(--border); color: var(--text-muted);">
+              NO ACTIVE CLASS
+            </span>
+            <h3 id="class-topic-title">No lecture session currently running</h3>
+            <p id="class-timing-info">Click "Start Class" to initiate a lecture session and open the dynamic QR attendance window.</p>
+          </div>
+
+          <div class="class-controls">
+            <button class="btn btn-primary" id="btn-start-class">Start Class</button>
+            <button class="btn btn-primary" id="btn-open-qr-modal" style="display: none;">Generate Attendance QR</button>
+            <button class="btn btn-sm" id="btn-open-override-modal" style="display: none;">+ Manual Override</button>
+            <button class="btn btn-danger btn-sm" id="btn-end-class" style="display: none;">End Class & Save Attendance</button>
+          </div>
+        </div>
+
+        <!-- Live Session Grid -->
+        <div class="live-class-grid" id="live-session-container" style="display: none;">
+          
+          <!-- Left: Single Active QR Presentation -->
+          <div class="card">
+            <div class="card-header">
+              <h2>Dynamic Projector QR</h2>
+              <span class="meta" id="qr-status-indicator">QR INACTIVE</span>
+            </div>
+
+            <div class="card-body">
+              <div class="qr-stage">
+                
+                <div class="qr-frame" id="qr-frame-box" style="display: none;">
+                  <img id="qr-image" src="" alt="Dynamic QR Code">
+                </div>
+
+                <div class="qr-inactive-placeholder" id="qr-placeholder">
+                  <div style="font-size: 24px; margin-bottom: 8px;">📷</div>
+                  <strong>No Active QR Code</strong>
+                  <p style="font-size: 11px; margin-top: 4px;">Click "Generate Attendance QR" to display an ephemeral single-generation QR code for authenticated students to scan.</p>
+                  <button class="btn btn-sm btn-primary" id="btn-quick-generate-qr" style="margin-top: 12px;">Generate QR Code</button>
+                </div>
+
+                <!-- Live Countdown -->
+                <div class="countdown-box" id="countdown-wrapper" style="display: none;">
+                  <div class="countdown-meta">
+                    <span>QR Validity Window</span>
+                    <span class="timer-digits"><span id="live-countdown-sec">--</span>s remaining</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" id="live-progress-fill" style="width: 100%;"></div>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; margin-top: 10px;">
+                    <span style="font-size: 11px; color: var(--text-muted);">Student Login Required</span>
+                    <button class="btn btn-sm btn-danger" id="btn-cancel-active-qr">Expire QR Early</button>
+                  </div>
+                </div>
+
+              </div>
+
+              <!-- Security Specs -->
+              <div class="info-table" style="margin-top: 20px;">
+                <div class="info-row">
+                  <span class="info-label">Teacher Hotspot / Wi-Fi IP</span>
+                  <span class="info-value" id="live-host-ip">Detecting...</span>
+                </div>
+                <div class="info-row">
+                  <span class="info-label">Subnet Enclosure</span>
+                  <span class="info-value">255.255.255.0 (/24)</span>
+                </div>
+                <div class="info-row">
+                  <span class="info-label">Student Auth Mandatory</span>
+                  <span class="info-value" style="color: var(--accent-verified-text);">Enforced</span>
+                </div>
+                <div class="info-row">
+                  <span class="info-label">Active Cryptographic Nonce</span>
+                  <span class="info-value" id="live-token-hash">--------</span>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+          <!-- Right: Live Attendance Counter & Student Check-in Checklist -->
+          <div class="card">
+            <div class="card-header">
+              <h2>Live Lecture Attendance</h2>
+              <span class="meta" id="live-ledger-header">Real-time Sync</span>
+            </div>
+
+            <div class="card-body" style="padding-bottom: 0;">
+              
+              <!-- Present Students Ratio Counter -->
+              <div class="present-summary-card">
+                <div>
+                  <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600; margin-bottom: 2px;">
+                    Present Students In Room
+                  </div>
+                  <div class="present-ratio">
+                    <span id="live-present-count">0</span> / <span id="live-total-enrolled">15</span>
+                  </div>
+                </div>
+                <div>
+                  <span class="present-pct" id="live-present-percent">0.0% Present</span>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- Student Verification Checklist -->
+            <div class="table-wrapper">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Roll Number</th>
+                    <th>Student Name</th>
+                    <th>Status</th>
+                    <th>Scan Time</th>
+                    <th>Verified Client IP</th>
+                  </tr>
+                </thead>
+                <tbody id="live-roster-tbody">
+                  <!-- Populated in real time -->
+                </tbody>
+              </table>
+            </div>
+
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- TAB 4: LEAVE & EXCUSE REQUESTS APPROVAL    -->
+      <!-- ========================================== -->
+      <section id="tab-leavereqs" class="tab-pane">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Student Leave & Medical Excuse Applications</h2>
+              <span class="meta">Faculty Official Review Queue</span>
+            </div>
+          </div>
+          <div class="table-wrapper">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Request ID</th>
+                  <th>Roll Number</th>
+                  <th>Student Name</th>
+                  <th>Leave Category</th>
+                  <th>Date of Absence</th>
+                  <th>Official Reason</th>
+                  <th>Status</th>
+                  <th>Faculty Action</th>
+                </tr>
+              </thead>
+              <tbody id="leave-requests-tbody">
+                <!-- Dynamically loaded -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- TAB 5: SECURITY AUDIT LOGS                 -->
+      <!-- ========================================== -->
+      <section id="tab-audit" class="tab-pane">
+        <div class="card">
+          <div class="card-header">
+            <h2>Real-Time Security & Proxy Audit Log</h2>
+            <span class="meta">Tamper & Fraud Detection Feed</span>
+          </div>
+
+          <div class="table-wrapper">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Timestamp</th>
+                  <th>Roll / Account</th>
+                  <th>Student Name</th>
+                  <th>Client IP</th>
+                  <th>Security Status</th>
+                  <th>Defense Enforcement Reason</th>
+                </tr>
+              </thead>
+              <tbody id="security-audit-tbody">
+                <!-- Dynamically populated -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- TAB 6: PROXY DEFENSE SIMULATOR             -->
+      <!-- ========================================== -->
+      <section id="tab-simulator" class="tab-pane">
+        <div class="doc-section">
+          <h2>Live Security & Proxy Defense Simulation</h2>
+          <p>
+            Demonstrate how the system prevents classical attendance fraud vectors during your viva / evaluation.
+            Click any scenario below to trigger a live audit event in the Teacher Console.
+          </p>
+
+          <div class="sim-grid">
+            <div class="sim-card">
+              <div>
+                <h3>1. Legitimate Authenticated Scan</h3>
+                <p>Student is logged into their account, present in the classroom Wi-Fi subnet, and scans the active QR code within the time window.</p>
+              </div>
+              <button class="btn btn-sm btn-primary btn-sim" data-sim="valid">Simulate Valid Scan</button>
+            </div>
+
+            <div class="sim-card">
+              <div>
+                <h3>2. Unauthenticated Guest Scan</h3>
+                <p>Student tries to scan without logging into an authorized student account. Blocked by student authentication enforcement.</p>
+              </div>
+              <button class="btn btn-sm btn-sim" data-sim="no_login">Simulate Unauthenticated Scan</button>
+            </div>
+
+            <div class="sim-card">
+              <div>
+                <h3>3. Remote Proxy (Cellular Data)</h3>
+                <p>A student at home got a photo of the QR code from a friend, but connects via cellular data (4G/5G). Flagged and blocked by IP subnet validation.</p>
+              </div>
+              <button class="btn btn-sm btn-sim" data-sim="ip_mismatch">Simulate Remote IP Attack</button>
+            </div>
+
+            <div class="sim-card">
+              <div>
+                <h3>4. Expired QR Screenshot</h3>
+                <p>Student received a screenshot of the QR code after the validity window expired. Blocked by dynamic TTL cryptographic check.</p>
+              </div>
+              <button class="btn btn-sm btn-sim" data-sim="expired_token">Simulate Expired Token</button>
+            </div>
+
+            <div class="sim-card">
+              <div>
+                <h3>5. Same Device Proxying for Friend</h3>
+                <p>A present student tries to log in and mark attendance for their absent friend on the same physical phone. Blocked by device fingerprint lock.</p>
+              </div>
+              <button class="btn btn-sm btn-sim" data-sim="device_duplicate">Simulate Device Proxy</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- TAB 7: PRACTICAL VIVA DEFENSE GUIDE        -->
+      <!-- ========================================== -->
+      <section id="tab-docs" class="tab-pane">
+        <div class="doc-section">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+            <h2>Academic Project Defense: Object-Oriented Technologies (Java)</h2>
+            <span class="badge safe" style="font-size: 12px; padding: 4px 10px;">Practical Examination: 50 Marks</span>
+          </div>
+          <p>
+            Use this structured reference guide to defend your project before the External Examiner. It highlights the design patterns, mathematical formulas, and anti-tamper security guarantees.
+          </p>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px;">
+            <div style="border: 1px solid var(--border); padding: 16px; border-radius: 6px;">
+              <h3 style="font-size: 13px; font-weight: 700; margin-bottom: 8px;">1. Mathematical Formulation of the 75% Rule</h3>
+              <p style="font-size: 12px; color: var(--text-secondary); line-height: 1.6;">
+                Let $A$ be classes attended, and $N$ be total classes conducted.<br>
+                <strong>Current Attendance:</strong> $P = \frac{A}{N} \times 100\%$<br>
+                <strong>Consecutive Classes Needed to Reach 75%:</strong><br>
+                $$\frac{A + x}{N + x} \ge 0.75 \implies x \ge \left\lceil \frac{0.75 \cdot N - A}{0.25} \right\rceil$$<br>
+                <strong>Safe Bunk Classes Margin (Without dropping below 75%):</strong><br>
+                $$\frac{A}{N + y} \ge 0.75 \implies y \le \left\lfloor \frac{A - 0.75 \cdot N}{0.75} \right\rfloor$$
+              </p>
+            </div>
+
+            <div style="border: 1px solid var(--border); padding: 16px; border-radius: 6px;">
+              <h3 style="font-size: 13px; font-weight: 700; margin-bottom: 8px;">2. Gang of Four (GoF) Design Patterns Implemented</h3>
+              <ul style="padding-left: 20px; font-size: 12px; color: var(--text-secondary); line-height: 1.8;">
+                <li><span class="pattern-badge">Strategy</span> <code>ISecurityValidator</code> allows dynamically plugging or chaining validation rules (Subnet IP, Expiration Window, Device Lock).</li>
+                <li><span class="pattern-badge">Factory</span> <code>HmacTokenGenerator</code> creates ephemeral, cryptographically salted 10s/20s/30s session tokens.</li>
+                <li><span class="pattern-badge">Singleton</span> <code>AttendanceManager</code> guarantees atomic, thread-safe attendance ledger state.</li>
+                <li><span class="pattern-badge">Observer</span> Server-Sent Events (SSE) push live attendance pings to the faculty board.</li>
+              </ul>
+            </div>
+          </div>
+
+          <h3 style="font-size: 14px; font-weight: 700; margin-bottom: 8px;">Core Java Subnet Matching Logic (Bitwise Masking)</h3>
+          <pre class="code-block">
+// java-oots-core/src/com/oots/attendance/security/IPSubnetValidator.java
+public class IPSubnetValidator extends AbstractSecurityValidator {
+    @Override
+    protected VerificationResult doValidate(AttendanceSubmission submission, AttendanceSession session) {
+        long studentIp = ipToLong(submission.getClientIp());
+        long teacherIp = ipToLong(session.getHostIp());
+        long mask = ipToLong(session.getSubnetMask()); // 255.255.255.0 (/24)
+
+        // Bitwise AND Enclosure Verification
+        if ((studentIp & mask) == (teacherIp & mask)) {
+            return VerificationResult.success("Student device belongs to classroom Wi-Fi / Hotspot subnet");
+        }
+        return VerificationResult.blocked("IP_SUBNET_MISMATCH", "Cellular 4G/5G or Remote proxy detected");
+    }
+}
+          </pre>
+        </div>
+      </section>
+
+    </main>
+
+  </div>
+
+  <!-- ============================================== -->
+  <!-- MODAL: ADD STUDENT TO CLASS                    -->
+  <!-- ============================================== -->
+  <div class="modal-backdrop" id="modal-add-student">
+    <div class="modal-dialog">
+      <div class="modal-title">Add Student to Course Class</div>
+      <div class="modal-desc">Enroll a student and create their student login account.</div>
+
+      <form id="form-add-student">
+        <div class="form-group">
+          <label for="new-roll">University Roll Number</label>
+          <input type="text" id="new-roll" class="form-control mono" placeholder="e.g. 23BCS116" required>
+        </div>
+
+        <div class="form-group">
+          <label for="new-name">Full Student Name</label>
+          <input type="text" id="new-name" class="form-control" placeholder="e.g. Ritika Joshi" required>
+        </div>
+
+        <div class="form-group">
+          <label for="new-email">University Email</label>
+          <input type="email" id="new-email" class="form-control" placeholder="e.g. ritika.j@college.edu">
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <div class="form-group">
+            <label for="new-section">Section</label>
+            <input type="text" id="new-section" class="form-control" value="A">
+          </div>
+          <div class="form-group">
+            <label for="new-semester">Semester</label>
+            <input type="text" id="new-semester" class="form-control" value="V">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="new-pass">Initial Student Password</label>
+          <input type="text" id="new-pass" class="form-control mono" value="student123" required>
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px;">
+          <button type="button" class="btn btn-sm" id="btn-cancel-add-student">Cancel</button>
+          <button type="submit" class="btn btn-sm btn-primary">Enroll & Create Account</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============================================== -->
+  <!-- MODAL: BULK IMPORT CSV                         -->
+  <!-- ============================================== -->
+  <div class="modal-backdrop" id="modal-bulk-import">
+    <div class="modal-dialog" style="max-width: 500px;">
+      <div class="modal-title">Bulk Import Course Roster</div>
+      <div class="modal-desc">Paste comma-separated student records (Format: RollNo, Full Name, Email).</div>
+
+      <form id="form-bulk-import">
+        <div class="form-group">
+          <label for="bulk-csv-text">CSV Student Lines</label>
+          <textarea id="bulk-csv-text" class="form-control mono" rows="6" placeholder="23BCS116, Ritika Joshi, ritika@college.edu&#10;23BCS117, Kunal Shah, kunal@college.edu&#10;23BCS118, Anjali Deshmukh, anjali@college.edu" required></textarea>
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px;">
+          <button type="button" class="btn btn-sm" id="btn-cancel-bulk">Cancel</button>
+          <button type="submit" class="btn btn-sm btn-primary">Process Bulk Import</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============================================== -->
+  <!-- MODAL: MANUAL ATTENDANCE OVERRIDE              -->
+  <!-- ============================================== -->
+  <div class="modal-backdrop" id="modal-override">
+    <div class="modal-dialog">
+      <div class="modal-title">Manual Attendance Override</div>
+      <div class="modal-desc">Grant present status for approved medical leave or university on-duty (OD).</div>
+
+      <form id="form-override">
+        <div class="form-group">
+          <label for="override-roll">Student Roll Number</label>
+          <input type="text" id="override-roll" class="form-control mono" placeholder="e.g. 23BCS103" required>
+        </div>
+
+        <div class="form-group">
+          <label for="override-reason">Reason for Override</label>
+          <select id="override-reason" class="form-control">
+            <option value="Approved Medical Leave">Approved Medical Leave</option>
+            <option value="Smart India Hackathon (OD)">Smart India Hackathon (OD)</option>
+            <option value="University Sports Representative (OD)">University Sports Representative (OD)</option>
+            <option value="Faculty Authorized Exception">Faculty Authorized Exception</option>
+          </select>
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px;">
+          <button type="button" class="btn btn-sm" id="btn-cancel-override">Cancel</button>
+          <button type="submit" class="btn btn-sm btn-primary">Grant Present Status</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============================================== -->
+  <!-- MODAL: STUDENT HISTORY CARD                    -->
+  <!-- ============================================== -->
+  <div class="modal-backdrop" id="modal-history">
+    <div class="modal-dialog" style="max-width: 560px;">
+      <div class="modal-title" id="history-modal-title">Student Attendance History</div>
+      <div class="modal-desc" id="history-modal-sub">Audit trail for CS302</div>
+
+      <div class="table-wrapper" style="max-height: 280px; overflow-y: auto; margin-bottom: 20px;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Topic</th>
+              <th>Status</th>
+              <th>Time</th>
+            </tr>
+          </thead>
+          <tbody id="modal-history-tbody">
+            <!-- Populated dynamically -->
+          </tbody>
+        </table>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end;">
+        <button type="button" class="btn btn-sm" id="btn-close-history">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================== -->
+  <!-- MODAL: GENERATE QR DURATION SELECTOR           -->
+  <!-- ============================================== -->
+  <div class="modal-backdrop" id="modal-qr-duration">
+    <div class="modal-dialog">
+      <div class="modal-title">Generate Dynamic QR Code</div>
+      <div class="modal-desc">
+        Select attendance validity duration. Only <strong>one active QR code</strong> is allowed at a time to prevent simultaneous generation loopholes.
+      </div>
+
+      <div class="duration-selector-grid">
+        <div class="duration-opt" data-sec="10">
+          <div class="sec">10s</div>
+          <div class="lbl">Ultra Fast</div>
+        </div>
+        <div class="duration-opt selected" data-sec="20">
+          <div class="sec">20s</div>
+          <div class="lbl">Recommended</div>
+        </div>
+        <div class="duration-opt" data-sec="30">
+          <div class="sec">30s</div>
+          <div class="lbl">Standard</div>
+        </div>
+      </div>
+
+      <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 20px; line-height: 1.5;">
+        <strong>Security Notice:</strong> The token automatically rotates and invalidates after the chosen seconds. Any screenshots forwarded via WhatsApp will expire immediately.
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 8px;">
+        <button type="button" class="btn btn-sm" id="btn-cancel-qr-modal">Cancel</button>
+        <button type="button" class="btn btn-sm btn-primary" id="btn-confirm-generate-qr">Start QR Window</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="/js/teacher.js"></script>
+</body>
+</html>
